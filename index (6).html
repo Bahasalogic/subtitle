@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Subtitle Live</title>
+<style>
+  :root {
+    --bg: #101114;
+    --panel: #1a1b1f;
+    --accent: #4ade80;
+    --text: #eaeaea;
+    --muted: #8a8d93;
+    --danger: #ef4444;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 24px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+  }
+  h1 { font-size: 18px; font-weight: 600; margin-bottom: 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .card {
+    background: var(--panel);
+    border-radius: 12px;
+    padding: 20px;
+    width: 100%;
+    max-width: 640px;
+    margin-bottom: 16px;
+  }
+  .controls { display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    background: #2a2c31;
+    color: var(--text);
+    border: 1px solid #33353a;
+    border-radius: 8px;
+    padding: 10px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  button:hover { background: #33353a; }
+  button.primary { background: var(--accent); color: #0a0a0a; border-color: var(--accent); font-weight: 600; }
+  button.primary.listening { background: var(--danger); border-color: var(--danger); color: #fff; }
+  button:disabled { opacity: 0.4; cursor: not-allowed; }
+  .status { font-size: 13px; color: var(--muted); margin-top: 10px; }
+  .status.on { color: var(--accent); }
+  #captionBox {
+    min-height: 90px;
+    background: #000;
+    border-radius: 10px;
+    padding: 16px;
+    font-size: 20px;
+    line-height: 1.4;
+    text-align: center;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  #captionBox span.final { color: #fff; }
+  #captionBox span.interim { color: var(--muted); }
+  .pip-hint { font-size: 12px; color: var(--muted); margin-top: 8px; }
+
+  /* Style yang juga dipakai di jendela PiP */
+  .pip-caption-wrap {
+    width: 100%;
+    height: 100%;
+    background: rgba(0,0,0,0.75);
+    color: #fff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    font-family: -apple-system, "Segoe UI", Roboto, sans-serif;
+    font-size: clamp(16px, 4vw, 26px);
+    line-height: 1.35;
+    padding: 12px;
+  }
+</style>
+</head>
+<body>
+
+  <h1>Subtitle Live</h1>
+  <div class="sub">Ambil audio dari mic input (contoh: CABLE Output) dan tampilkan sebagai teks berjalan.</div>
+
+  <div class="card">
+    <div class="controls">
+      <button id="btnListen" class="primary">▶ Mulai Dengarkan</button>
+      <button id="btnPip">⧉ Jendela Mengambang</button>
+      <button id="btnClear">🗑 Bersihkan</button>
+    </div>
+    <div id="statusText" class="status">Belum aktif</div>
+  </div>
+
+  <div class="card">
+    <div id="captionBox"><span class="interim">Teks akan muncul di sini…</span></div>
+    <div class="pip-hint">Klik "Jendela Mengambang" untuk membuka subtitle di jendela kecil yang selalu di atas, bisa digeser ke mana saja di layar (termasuk di atas aplikasi lain).</div>
+  </div>
+
+<script>
+(function () {
+  const btnListen = document.getElementById('btnListen');
+  const btnPip = document.getElementById('btnPip');
+  const btnClear = document.getElementById('btnClear');
+  const statusText = document.getElementById('statusText');
+  const captionBox = document.getElementById('captionBox');
+
+  let recognition = null;
+  let listening = false;
+  let finalText = '';
+
+  // Elemen ini akan dipindahkan ke jendela PiP saat aktif, lalu dikembalikan saat ditutup.
+  let pipWindow = null;
+  let pipActive = false;
+
+  // ---------- Speech Recognition ----------
+  const SpeechRecognitionAPI = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  function setupRecognition() {
+    if (!SpeechRecognitionAPI) {
+      statusText.textContent = 'Browser ini tidak mendukung Speech Recognition. Pakai Chrome terbaru.';
+      btnListen.disabled = true;
+      return null;
+    }
+    const rec = new SpeechRecognitionAPI();
+    rec.continuous = true;
+    rec.interimResults = true;
+    rec.lang = 'zh-CN'; // default: bisa diganti sesuai bahasa sumber audio, misal 'id-ID' / 'en-US'
+
+    rec.onresult = (event) => {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const transcript = event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalText += transcript + ' ';
+        } else {
+          interim += transcript;
+        }
+      }
+      renderCaption(finalText, interim);
+    };
+
+    rec.onerror = (e) => {
+      statusText.textContent = 'Error: ' + e.error + ' — coba klik Mulai Dengarkan lagi.';
+      statusText.classList.remove('on');
+    };
+
+    rec.onend = () => {
+      // auto-restart selama status masih "listening" (browser suka menghentikan otomatis)
+      if (listening) {
+        try { rec.start(); } catch (e) { /* sudah jalan, abaikan */ }
+      }
+    };
+
+    return rec;
+  }
+
+  function renderCaption(final, interim) {
+    // Batasi teks final yang ditampilkan supaya tidak kepanjangan (ambil ~200 karakter terakhir)
+    const shownFinal = final.length > 200 ? final.slice(-200) : final;
+    captionBox.innerHTML =
+      '<span class="final">' + escapeHtml(shownFinal) + '</span>' +
+      (interim ? ' <span class="interim">' + escapeHtml(interim) + '</span>' : '');
+  }
+
+  function escapeHtml(str) {
+    const div = document.createElement('div');
+    div.textContent = str;
+    return div.innerHTML;
+  }
+
+  btnListen.addEventListener('click', () => {
+    if (!recognition) recognition = setupRecognition();
+    if (!recognition) return;
+
+    if (!listening) {
+      listening = true;
+      recognition.start();
+      btnListen.textContent = '■ Berhenti';
+      btnListen.classList.add('listening');
+      statusText.textContent = 'Mendengarkan… pastikan sumber mic sudah diarahkan ke CABLE Output.';
+      statusText.classList.add('on');
+    } else {
+      listening = false;
+      recognition.stop();
+      btnListen.textContent = '▶ Mulai Dengarkan';
+      btnListen.classList.remove('listening');
+      statusText.textContent = 'Dihentikan.';
+      statusText.classList.remove('on');
+    }
+  });
+
+  btnClear.addEventListener('click', () => {
+    finalText = '';
+    renderCaption('', '');
+  });
+
+  // ---------- Picture-in-Picture (jendela mengambang) ----------
+  btnPip.addEventListener('click', async () => {
+    if (pipActive) {
+      // Jika sedang aktif, tombol ini menutup jendela PiP
+      if (pipWindow) pipWindow.close();
+      return;
+    }
+
+    if (!('documentPictureInPicture' in window)) {
+      alert('Browser ini belum mendukung Document Picture-in-Picture.\nGunakan Chrome/Edge versi terbaru (116+) untuk fitur jendela mengambang.');
+      return;
+    }
+
+    try {
+      pipWindow = await window.documentPictureInPicture.requestWindow({
+        width: 480,
+        height: 120
+      });
+
+      // Salin style dasar ke jendela PiP
+      const style = document.createElement('style');
+      style.textContent = `
+        body { margin: 0; background: transparent; }
+      `;
+      pipWindow.document.head.appendChild(style);
+
+      // Buat wadah subtitle di jendela PiP
+      const wrap = document.createElement('div');
+      wrap.className = 'pip-caption-wrap';
+      wrap.id = 'pipCaptionWrap';
+      pipWindow.document.body.appendChild(wrap);
+
+      pipActive = true;
+      btnPip.textContent = '⧉ Tutup Jendela Mengambang';
+
+      // Saat jendela PiP ditutup (baik lewat tombol X atau tombol di atas)
+      pipWindow.addEventListener('pagehide', () => {
+        pipActive = false;
+        pipWindow = null;
+        btnPip.textContent = '⧉ Jendela Mengambang';
+      });
+
+      // Override renderCaption supaya juga menulis ke jendela PiP
+      const originalRender = renderCaption;
+      window.__renderToPip = true;
+
+    } catch (err) {
+      alert('Gagal membuka jendela mengambang: ' + err.message);
+    }
+  });
+
+  // Override global renderCaption agar selalu sinkron ke PiP jika aktif
+  const _renderCaption = renderCaption;
+  renderCaption = function (final, interim) {
+    _renderCaption(final, interim);
+    if (pipActive && pipWindow) {
+      const wrap = pipWindow.document.getElementById('pipCaptionWrap');
+      if (wrap) {
+        const shownFinal = final.length > 160 ? final.slice(-160) : final;
+        wrap.innerHTML =
+          '<span>' + escapeHtml(shownFinal) +
+          (interim ? ' <span style="opacity:0.6">' + escapeHtml(interim) + '</span>' : '') +
+          '</span>';
+      }
+    }
+  };
+
+})();
+</script>
+
+</body>
+</html>

@@ -249,6 +249,7 @@ let listening = false;
 let originalEl = null;
 let translatedEl = null;
 let translateTimer = null;
+let translateSeq = 0;
 let lastInterim = '';
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -345,19 +346,27 @@ function startRecognition(){
     if(interimText){
       originalEl.textContent = interimText;
       syncPip(interimText, undefined);
+      clearTimeout(translateTimer);
+      const seq = ++translateSeq;
+      translateTimer = setTimeout(async () => {
+        const translated = await translateText(interimText, tgtLangSel.value);
+        if(seq !== translateSeq) return; // ada teks lebih baru, abaikan hasil ini
+        translatedEl.textContent = translated;
+        syncPip(undefined, translated);
+      }, 350);
     }
 
     if(finalText){
       originalEl.textContent = finalText;
       syncPip(finalText, undefined);
       clearTimeout(translateTimer);
-      translateTimer = setTimeout(async () => {
-        translatedEl.textContent = '…';
-        syncPip(undefined, '…');
+      const seq = ++translateSeq;
+      (async () => {
         const translated = await translateText(finalText, tgtLangSel.value);
+        if(seq !== translateSeq) return;
         translatedEl.textContent = translated;
         syncPip(undefined, translated);
-      }, 150);
+      })();
     }
   };
 

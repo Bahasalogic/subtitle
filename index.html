@@ -248,9 +248,95 @@ let recognition = null;
 let listening = false;
 let originalEl = null;
 let translatedEl = null;
-let translateTimer = null;
+let engineBadgeEl = null;
+
+// ---------- Mesin terjemahan lokal (Chrome built-in AI / Gemini Nano) ----------
+// Kalau tersedia, terjemahan jalan 100% di perangkat -- tanpa request ke server,
+// jadi jauh lebih instan dibanding API online (MyMemory). Kalau tidak tersedia
+// (browser lain, atau pasangan bahasa tidak didukung), otomatis pakai fallback online.
+let localTranslator = null;
+let localTranslatorKey = null;
+let localEngineReady = false;
+
+async function getLocalTranslator(srcCode, tgtCode){
+  const key = srcCode + '>' + tgtCode;
+  if(localTranslator && localTranslatorKey === key) return localTranslator;
+  if(!('Translator' in self)) return null;
+  try{
+    const avail = await Translator.availability({ sourceLanguage: srcCode, targetLanguage: tgtCode });
+    if(avail === 'unavailable') return null;
+
+    if(avail === 'downloadable' || avail === 'downloading'){
+      setEngineBadge('mengunduh');
+    }
+
+    const translator = await Translator.create({
+      sourceLanguage: srcCode,
+      targetLanguage: tgtCode,
+      monitor(m){
+        m.addEventListener('downloadprogress', (e) => {
+          setEngineBadge('mengunduh', Math.round(e.loaded * 100));
+        });
+      }
+    });
+
+    localTranslator = translator;
+    localTranslatorKey = key;
+    localEngineReady = true;
+    setEngineBadge('lokal');
+    return translator;
+  }catch(err){
+    localTranslator = null;
+    localTranslatorKey = null;
+    return null;
+  }
+}
+
+function resetLocalTranslator(){
+  localTranslator = null;
+  localTranslatorKey = null;
+  localEngineReady = false;
+}
+
+function setEngineBadge(mode, percent){
+  if(!engineBadgeEl) return;
+  if(mode === 'lokal'){
+    engineBadgeEl.textContent = '⚡ AI lokal (instan)';
+    engineBadgeEl.style.color = 'var(--accent)';
+  }else if(mode === 'mengunduh'){
+    engineBadgeEl.textContent = percent != null ? `⬇ Mengunduh model AI lokal... ${percent}%` : '⬇ Mengunduh model AI lokal...';
+    engineBadgeEl.style.color = 'var(--warn)';
+  }else{
+    engineBadgeEl.textContent = '🌐 Online (MyMemory)';
+    engineBadgeEl.style.color = 'var(--dim)';
+  }
+}
+
+// Throttle: translate tiap ~400ms selama masih ada teks baru, bukan nunggu jeda diam.
+// Ini mengatasi kasus orang ngomong terus tanpa jeda -- debounce lama nggak pernah jalan.
+let lastSpokenText = '';
 let translateSeq = 0;
-let lastInterim = '';
+let throttleTimer = null;
+
+function scheduleThrottledTranslate(){
+  if(throttleTimer) return;
+  throttleTimer = setInterval(async () => {
+    if(!lastSpokenText.trim()){
+      clearInterval(throttleTimer);
+      throttleTimer = null;
+      return;
+    }
+    await runTranslateAndRender(lastSpokenText);
+  }, 400);
+}
+
+async function runTranslateAndRender(text){
+  const seq = ++translateSeq;
+  const translated = await translateText(text, tgtLangSel.value);
+  if(seq !== translateSeq) return; // sudah ada teks lebih baru, buang hasil basi ini
+  translatedEl.textContent = translated;
+  syncPip(undefined, translated);
+}
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -261,8 +347,12 @@ function ensureStageElements(){
     originalEl.className = 'original';
     translatedEl = document.createElement('div');
     translatedEl.className = 'translated';
+    engineBadgeEl = document.createElement('div');
+    engineBadgeEl.style.cssText = 'font-size:11px; color:var(--dim); margin-top:2px;';
+    setEngineBadge('online');
     stage.appendChild(originalEl);
     stage.appendChild(translatedEl);
+    stage.appendChild(engineBadgeEl);
   }
 }
 
@@ -273,9 +363,28 @@ function setStatus(live, text){
 
 async function translateText(text, targetLang){
   if(!text.trim()) return '';
+  const src = srcLangSel.value.split('-')[0];
+  const tgt = targetLang.split('-')[0];
+
+  // 1) Coba AI terjemahan lokal (Chrome built-in / Gemini Nano) -- jalan di perangkat,
+  //    tanpa round-trip jaringan, jadi hasilnya nyaris instan.
   try{
-    const src = srcLangSel.value.split('-')[0];
-    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${src}|${targetLang}`;
+    const local = await getLocalTranslator(src, tgt);
+    if(local){
+      const result = await local.translate(text);
+      if(result) return result;
+    }
+  }catch(e){
+    // gagal di tengah jalan (mis. model belum siap) -> lanjut fallback online
+    localTranslator = null;
+    localTranslatorKey = null;
+  }
+
+  // 2) Fallback: API online MyMemory, dipakai kalau browser tidak mendukung
+  //    AI lokal atau pasangan bahasanya belum tersedia secara lokal.
+  setEngineBadge('online');
+  try{
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${src}|${tgt}`;
     const res = await fetch(url);
     const data = await res.json();
     return data?.responseData?.translatedText || '(gagal menerjemahkan)';
@@ -343,30 +452,21 @@ function startRecognition(){
       }
     }
 
-    if(interimText){
-      originalEl.textContent = interimText;
-      syncPip(interimText, undefined);
-      clearTimeout(translateTimer);
-      const seq = ++translateSeq;
-      translateTimer = setTimeout(async () => {
-        const translated = await translateText(interimText, tgtLangSel.value);
-        if(seq !== translateSeq) return; // ada teks lebih baru, abaikan hasil ini
-        translatedEl.textContent = translated;
-        syncPip(undefined, translated);
-      }, 350);
+    const combinedText = finalText || interimText;
+
+    if(combinedText){
+      originalEl.textContent = combinedText;
+      syncPip(combinedText, undefined);
+      lastSpokenText = combinedText;
+      // Jalan tiap ~400ms selama masih ada ucapan baru -- tidak nunggu jeda diam,
+      // jadi tetap responsif walau orangnya ngomong terus tanpa berhenti.
+      scheduleThrottledTranslate();
     }
 
     if(finalText){
-      originalEl.textContent = finalText;
-      syncPip(finalText, undefined);
-      clearTimeout(translateTimer);
-      const seq = ++translateSeq;
-      (async () => {
-        const translated = await translateText(finalText, tgtLangSel.value);
-        if(seq !== translateSeq) return;
-        translatedEl.textContent = translated;
-        syncPip(undefined, translated);
-      })();
+      // Kalimat sudah final -> terjemahkan seketika juga, jangan nunggu tick interval berikutnya.
+      lastSpokenText = finalText;
+      runTranslateAndRender(finalText);
     }
   };
 
@@ -404,11 +504,16 @@ swapBtn.addEventListener('click', () => {
 });
 
 srcLangSel.addEventListener('change', () => {
+  resetLocalTranslator();
   if(listening && recognition){
     recognition.lang = srcLangSel.value;
     stopRecognition();
     setTimeout(startRecognition, 300);
   }
+});
+
+tgtLangSel.addEventListener('change', () => {
+  resetLocalTranslator();
 });
 
 // ---------- Jendela Mengambang (Picture-in-Picture) ----------

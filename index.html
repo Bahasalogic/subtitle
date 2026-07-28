@@ -114,24 +114,16 @@
   .big-btn:hover{filter:brightness(1.08);}
   .big-btn.stop{background:#e0546a; color:#1a0508;}
   .big-btn:disabled{background:#2a2e33; color:var(--dim); cursor:not-allowed;}
-
-  .btn-row{display:flex; gap:10px;}
-  .btn-row .big-btn{flex:1;}
-  .pip-btn{
-    flex:none;
-    width:44px;
-    padding:14px 0;
-    border-radius:10px;
-    border:1px solid var(--line);
+  .big-btn.pip{
     background:#1b1f24;
-    color:var(--dim);
-    font-size:16px;
-    cursor:pointer;
-    transition: color .15s, border-color .15s;
+    color:var(--accent);
+    border:1px solid var(--accent-dim);
   }
-  .pip-btn:hover{color:var(--accent); border-color:var(--accent-dim);}
-  .pip-btn.active{color:var(--accent); border-color:var(--accent-dim); background:var(--accent-dim);}
-  .pip-btn:disabled{color:#40454c; cursor:not-allowed;}
+  .big-btn.pip:hover{background:#20252b;}
+  .big-btn.pip.active{
+    background:var(--accent-dim);
+    color:var(--ink);
+  }
 
   .stage{
     background:var(--panel);
@@ -191,6 +183,9 @@
         <label for="srcLang">Bahasa sumber (audio)</label>
         <select id="srcLang">
           <option value="zh-CN">Mandarin (China)</option>
+          <option value="zh-TW">Mandarin (Taiwan)</option>
+          <option value="zh-HK">Kanton (Hong Kong)</option>
+          <option value="zh-SG">Mandarin (Singapura)</option>
           <option value="en-US">Inggris</option>
           <option value="ja-JP">Jepang</option>
           <option value="ko-KR">Korea</option>
@@ -212,9 +207,11 @@
         </select>
       </div>
     </div>
-    <div class="row btn-row">
+    <div class="row">
       <button class="big-btn" id="toggleBtn">Mulai Dengarkan</button>
-      <button class="pip-btn" id="pipBtn" title="Buka jendela mengambang">⧉</button>
+    </div>
+    <div class="row">
+      <button class="big-btn pip" id="pipBtn">🗗 Jadikan Subtitle Mengambang</button>
     </div>
   </div>
 
@@ -233,110 +230,17 @@ const srcLangSel = document.getElementById('srcLang');
 const tgtLangSel = document.getElementById('tgtLang');
 const swapBtn = document.getElementById('swapBtn');
 const toggleBtn = document.getElementById('toggleBtn');
-const pipBtn = document.getElementById('pipBtn');
 const stage = document.getElementById('stage');
 const placeholder = document.getElementById('placeholder');
 const statusDot = document.getElementById('statusDot');
 const statusText = document.getElementById('statusText');
 
-let pipWindow = null;
-let pipActive = false;
-let pipOriginalEl = null;
-let pipTranslatedEl = null;
-
 let recognition = null;
 let listening = false;
 let originalEl = null;
 let translatedEl = null;
-let engineBadgeEl = null;
-
-// ---------- Mesin terjemahan lokal (Chrome built-in AI / Gemini Nano) ----------
-// Kalau tersedia, terjemahan jalan 100% di perangkat -- tanpa request ke server,
-// jadi jauh lebih instan dibanding API online (MyMemory). Kalau tidak tersedia
-// (browser lain, atau pasangan bahasa tidak didukung), otomatis pakai fallback online.
-let localTranslator = null;
-let localTranslatorKey = null;
-let localEngineReady = false;
-
-async function getLocalTranslator(srcCode, tgtCode){
-  const key = srcCode + '>' + tgtCode;
-  if(localTranslator && localTranslatorKey === key) return localTranslator;
-  if(!('Translator' in self)) return null;
-  try{
-    const avail = await Translator.availability({ sourceLanguage: srcCode, targetLanguage: tgtCode });
-    if(avail === 'unavailable') return null;
-
-    if(avail === 'downloadable' || avail === 'downloading'){
-      setEngineBadge('mengunduh');
-    }
-
-    const translator = await Translator.create({
-      sourceLanguage: srcCode,
-      targetLanguage: tgtCode,
-      monitor(m){
-        m.addEventListener('downloadprogress', (e) => {
-          setEngineBadge('mengunduh', Math.round(e.loaded * 100));
-        });
-      }
-    });
-
-    localTranslator = translator;
-    localTranslatorKey = key;
-    localEngineReady = true;
-    setEngineBadge('lokal');
-    return translator;
-  }catch(err){
-    localTranslator = null;
-    localTranslatorKey = null;
-    return null;
-  }
-}
-
-function resetLocalTranslator(){
-  localTranslator = null;
-  localTranslatorKey = null;
-  localEngineReady = false;
-}
-
-function setEngineBadge(mode, percent){
-  if(!engineBadgeEl) return;
-  if(mode === 'lokal'){
-    engineBadgeEl.textContent = '⚡ AI lokal (instan)';
-    engineBadgeEl.style.color = 'var(--accent)';
-  }else if(mode === 'mengunduh'){
-    engineBadgeEl.textContent = percent != null ? `⬇ Mengunduh model AI lokal... ${percent}%` : '⬇ Mengunduh model AI lokal...';
-    engineBadgeEl.style.color = 'var(--warn)';
-  }else{
-    engineBadgeEl.textContent = '🌐 Online (MyMemory)';
-    engineBadgeEl.style.color = 'var(--dim)';
-  }
-}
-
-// Throttle: translate tiap ~400ms selama masih ada teks baru, bukan nunggu jeda diam.
-// Ini mengatasi kasus orang ngomong terus tanpa jeda -- debounce lama nggak pernah jalan.
-let lastSpokenText = '';
-let translateSeq = 0;
-let throttleTimer = null;
-
-function scheduleThrottledTranslate(){
-  if(throttleTimer) return;
-  throttleTimer = setInterval(async () => {
-    if(!lastSpokenText.trim()){
-      clearInterval(throttleTimer);
-      throttleTimer = null;
-      return;
-    }
-    await runTranslateAndRender(lastSpokenText);
-  }, 400);
-}
-
-async function runTranslateAndRender(text){
-  const seq = ++translateSeq;
-  const translated = await translateText(text, tgtLangSel.value);
-  if(seq !== translateSeq) return; // sudah ada teks lebih baru, buang hasil basi ini
-  translatedEl.textContent = translated;
-  syncPip(undefined, translated);
-}
+let translateTimer = null;
+let lastInterim = '';
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
 
@@ -347,12 +251,8 @@ function ensureStageElements(){
     originalEl.className = 'original';
     translatedEl = document.createElement('div');
     translatedEl.className = 'translated';
-    engineBadgeEl = document.createElement('div');
-    engineBadgeEl.style.cssText = 'font-size:11px; color:var(--dim); margin-top:2px;';
-    setEngineBadge('online');
     stage.appendChild(originalEl);
     stage.appendChild(translatedEl);
-    stage.appendChild(engineBadgeEl);
   }
 }
 
@@ -363,28 +263,9 @@ function setStatus(live, text){
 
 async function translateText(text, targetLang){
   if(!text.trim()) return '';
-  const src = srcLangSel.value.split('-')[0];
-  const tgt = targetLang.split('-')[0];
-
-  // 1) Coba AI terjemahan lokal (Chrome built-in / Gemini Nano) -- jalan di perangkat,
-  //    tanpa round-trip jaringan, jadi hasilnya nyaris instan.
   try{
-    const local = await getLocalTranslator(src, tgt);
-    if(local){
-      const result = await local.translate(text);
-      if(result) return result;
-    }
-  }catch(e){
-    // gagal di tengah jalan (mis. model belum siap) -> lanjut fallback online
-    localTranslator = null;
-    localTranslatorKey = null;
-  }
-
-  // 2) Fallback: API online MyMemory, dipakai kalau browser tidak mendukung
-  //    AI lokal atau pasangan bahasanya belum tersedia secara lokal.
-  setEngineBadge('online');
-  try{
-    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${src}|${tgt}`;
+    const src = srcLangSel.value.split('-')[0];
+    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${src}|${targetLang}`;
     const res = await fetch(url);
     const data = await res.json();
     return data?.responseData?.translatedText || '(gagal menerjemahkan)';
@@ -452,21 +333,18 @@ function startRecognition(){
       }
     }
 
-    const combinedText = finalText || interimText;
-
-    if(combinedText){
-      originalEl.textContent = combinedText;
-      syncPip(combinedText, undefined);
-      lastSpokenText = combinedText;
-      // Jalan tiap ~400ms selama masih ada ucapan baru -- tidak nunggu jeda diam,
-      // jadi tetap responsif walau orangnya ngomong terus tanpa berhenti.
-      scheduleThrottledTranslate();
+    if(interimText){
+      originalEl.textContent = interimText;
     }
 
     if(finalText){
-      // Kalimat sudah final -> terjemahkan seketika juga, jangan nunggu tick interval berikutnya.
-      lastSpokenText = finalText;
-      runTranslateAndRender(finalText);
+      originalEl.textContent = finalText;
+      clearTimeout(translateTimer);
+      translateTimer = setTimeout(async () => {
+        translatedEl.textContent = '…';
+        const translated = await translateText(finalText, tgtLangSel.value);
+        translatedEl.textContent = translated;
+      }, 150);
     }
   };
 
@@ -504,7 +382,6 @@ swapBtn.addEventListener('click', () => {
 });
 
 srcLangSel.addEventListener('change', () => {
-  resetLocalTranslator();
   if(listening && recognition){
     recognition.lang = srcLangSel.value;
     stopRecognition();
@@ -512,88 +389,67 @@ srcLangSel.addEventListener('change', () => {
   }
 });
 
-tgtLangSel.addEventListener('change', () => {
-  resetLocalTranslator();
-});
+// === Mode Mengambang (Picture-in-Picture) ===
+const pipBtn = document.getElementById('pipBtn');
+let pipWindow = null;
 
-// ---------- Jendela Mengambang (Picture-in-Picture) ----------
-async function openPip(){
+pipBtn.addEventListener('click', async () => {
   if(!('documentPictureInPicture' in window)){
-    alert('Browser ini belum mendukung jendela mengambang.\nPakai Chrome atau Edge versi terbaru (116+).');
+    alert('Fitur mengambang butuh Chrome versi terbaru (110+) di desktop. Update browser lalu coba lagi.');
     return;
   }
 
-  try{
-    pipWindow = await window.documentPictureInPicture.requestWindow({
-      width: 480,
-      height: 160
-    });
-  }catch(err){
-    alert('Gagal membuka jendela mengambang: ' + err.message);
+  if(pipWindow){
+    pipWindow.close();
     return;
   }
 
-  const style = pipWindow.document.createElement('style');
+  ensureStageElements();
+
+  pipWindow = await window.documentPictureInPicture.requestWindow({
+    width: 520,
+    height: 160,
+  });
+
+  // Salin style dasar ke jendela PiP
+  const style = document.createElement('style');
   style.textContent = `
-    :root{ --ink:#eef1f4; --dim:#8b939c; --accent:#3ddc97; }
-    *{box-sizing:border-box;}
-    html,body{margin:0;padding:0;height:100%;}
     body{
-      background:rgba(6,8,10,0.82);
-      font-family:'Segoe UI', system-ui, -apple-system, sans-serif;
-      display:flex;
-      flex-direction:column;
-      justify-content:flex-end;
-      gap:8px;
-      padding:16px;
-      height:100%;
+      margin:0; background:rgba(6,8,10,0.88);
+      font-family:'Segoe UI', system-ui, sans-serif;
+      display:flex; flex-direction:column; justify-content:center;
+      height:100vh; padding:14px 18px; box-sizing:border-box;
     }
-    .p-original{ color:var(--dim); font-size:14px; line-height:1.4; }
-    .p-translated{ color:var(--ink); font-size:22px; font-weight:600; line-height:1.35; }
+    .pip-original{ color:#9aa2ab; font-size:13px; margin-bottom:6px; line-height:1.4; }
+    .pip-translated{ color:#f2f5f7; font-size:24px; font-weight:700; line-height:1.35; }
   `;
   pipWindow.document.head.appendChild(style);
 
-  pipOriginalEl = pipWindow.document.createElement('div');
-  pipOriginalEl.className = 'p-original';
-  pipTranslatedEl = pipWindow.document.createElement('div');
-  pipTranslatedEl.className = 'p-translated';
-  pipTranslatedEl.textContent = 'Menunggu suara…';
+  const pipOriginal = document.createElement('div');
+  pipOriginal.className = 'pip-original';
+  const pipTranslated = document.createElement('div');
+  pipTranslated.className = 'pip-translated';
+  pipTranslated.textContent = 'Menunggu suara...';
+  pipWindow.document.body.appendChild(pipOriginal);
+  pipWindow.document.body.appendChild(pipTranslated);
 
-  pipWindow.document.body.appendChild(pipOriginalEl);
-  pipWindow.document.body.appendChild(pipTranslatedEl);
+  // Sinkronkan isi subtitle utama ke jendela mengambang
+  const observer = new MutationObserver(() => {
+    pipOriginal.textContent = originalEl ? originalEl.textContent : '';
+    pipTranslated.textContent = translatedEl ? translatedEl.textContent : '';
+  });
+  observer.observe(stage, { childList: true, subtree: true, characterData: true });
 
-  pipActive = true;
+  pipBtn.textContent = '🗗 Tutup Mode Mengambang';
   pipBtn.classList.add('active');
 
   pipWindow.addEventListener('pagehide', () => {
-    pipActive = false;
+    observer.disconnect();
     pipWindow = null;
-    pipOriginalEl = null;
-    pipTranslatedEl = null;
+    pipBtn.textContent = '🗗 Jadikan Subtitle Mengambang';
     pipBtn.classList.remove('active');
   });
-}
-
-function closePip(){
-  if(pipWindow){
-    pipWindow.close();
-  }
-}
-
-pipBtn.addEventListener('click', () => {
-  if(pipActive){
-    closePip();
-  }else{
-    openPip();
-  }
 });
-
-// Sinkronkan isi jendela mengambang setiap kali teks utama diperbarui
-function syncPip(originalText, translatedText){
-  if(!pipActive) return;
-  if(pipOriginalEl && originalText !== undefined) pipOriginalEl.textContent = originalText;
-  if(pipTranslatedEl && translatedText !== undefined) pipTranslatedEl.textContent = translatedText;
-}
 </script>
 </body>
 </html>

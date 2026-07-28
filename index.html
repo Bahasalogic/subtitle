@@ -129,26 +129,41 @@
     background:var(--panel);
     border:1px solid var(--line);
     border-radius:14px;
-    min-height:220px;
-    padding:20px;
+    height:340px;
+    padding:16px 20px;
     display:flex;
     flex-direction:column;
-    justify-content:flex-end;
-    gap:10px;
+    gap:2px;
+    overflow-y:auto;
+    scroll-behavior:smooth;
   }
-  .original{
+  .line{
+    padding:8px 0;
+    border-bottom:1px solid rgba(255,255,255,0.04);
+  }
+  .line:last-child{border-bottom:none;}
+  .line .original{
     color:var(--dim);
-    font-size:14px;
-    line-height:1.5;
-    min-height:20px;
-  }
-  .translated{
-    color:var(--ink);
-    font-size:22px;
+    font-size:13px;
     line-height:1.4;
-    font-weight:600;
-    min-height:30px;
+    margin-bottom:2px;
   }
+  .line .translated{
+    color:var(--ink);
+    font-size:19px;
+    line-height:1.35;
+    font-weight:600;
+  }
+  .line.live .translated{
+    color:var(--accent);
+  }
+  .line.live .translated::after{
+    content:'▍';
+    display:inline-block;
+    margin-left:4px;
+    animation:blink 1s step-start infinite;
+  }
+  @keyframes blink{ 50%{opacity:0;} }
   .placeholder{
     color:var(--dim);
     font-size:14px;
@@ -165,7 +180,7 @@
   .note b{color:var(--warn); font-weight:600;}
 
   @media (max-width:400px){
-    .translated{font-size:19px;}
+    .line .translated{font-size:17px;}
   }
 </style>
 </head>
@@ -237,24 +252,13 @@ const statusText = document.getElementById('statusText');
 
 let recognition = null;
 let listening = false;
-let originalEl = null;
-let translatedEl = null;
-let translateTimer = null;
-let lastInterim = '';
+let liveLineEl = null;      // baris yang sedang berjalan (interim)
+let liveOriginalEl = null;
+let liveTranslatedEl = null;
+let interimTranslateTimer = null;
+let lastInterimSent = '';
 
 const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
-
-function ensureStageElements(){
-  if(!originalEl){
-    placeholder.remove();
-    originalEl = document.createElement('div');
-    originalEl.className = 'original';
-    translatedEl = document.createElement('div');
-    translatedEl.className = 'translated';
-    stage.appendChild(originalEl);
-    stage.appendChild(translatedEl);
-  }
-}
 
 function setStatus(live, text){
   statusDot.classList.toggle('live', live);
@@ -272,6 +276,41 @@ async function translateText(text, targetLang){
   }catch(e){
     return '(terjemahan gagal — periksa koneksi)';
   }
+}
+
+// Membuat baris baru yang sedang "live" (masih diucapkan)
+function startLiveLine(){
+  if(placeholder.parentNode) placeholder.remove();
+  const line = document.createElement('div');
+  line.className = 'line live';
+  const orig = document.createElement('div');
+  orig.className = 'original';
+  const trans = document.createElement('div');
+  trans.className = 'translated';
+  trans.textContent = '…';
+  line.appendChild(orig);
+  line.appendChild(trans);
+  stage.appendChild(line);
+  stage.scrollTop = stage.scrollHeight;
+
+  liveLineEl = line;
+  liveOriginalEl = orig;
+  liveTranslatedEl = trans;
+
+  // Batasi jumlah baris supaya tidak menumpuk berlebihan
+  while(stage.children.length > 40){
+    stage.removeChild(stage.firstChild);
+  }
+}
+
+// Mengunci baris live jadi baris permanen (selesai diucapkan)
+function finalizeLiveLine(){
+  if(liveLineEl){
+    liveLineEl.classList.remove('live');
+  }
+  liveLineEl = null;
+  liveOriginalEl = null;
+  liveTranslatedEl = null;
 }
 
 function startRecognition(){
@@ -294,7 +333,6 @@ function startRecognition(){
   };
 
   recognition.onerror = (e) => {
-    // 'no-speech' dan 'aborted' itu normal (jeda hening / auto-restart), bukan kegagalan sebenarnya
     if(e.error === 'no-speech' || e.error === 'aborted'){
       setStatus(true, 'Menunggu suara...');
     }else if(e.error === 'not-allowed'){
@@ -307,7 +345,6 @@ function startRecognition(){
 
   recognition.onend = () => {
     if(listening){
-      // auto-restart dengan sedikit jeda supaya tidak bentrok dengan sesi sebelumnya
       setTimeout(() => {
         if(listening){
           try{ recognition.start(); }catch(e){}
@@ -321,7 +358,6 @@ function startRecognition(){
   };
 
   recognition.onresult = (event) => {
-    ensureStageElements();
     let finalText = '';
     let interimText = '';
     for(let i = event.resultIndex; i < event.results.length; i++){
@@ -333,20 +369,45 @@ function startRecognition(){
       }
     }
 
+    // Selagi masih bicara (interim): update baris live + terjemah sambil jalan
     if(interimText){
-      originalEl.textContent = interimText;
+      if(!liveLineEl) startLiveLine();
+      liveOriginalEl.textContent = interimText;
+      stage.scrollTop = stage.scrollHeight;
+
+      // Terjemah interim, dibatasi (debounce) supaya tidak spam API tiap huruf
+      if(interimText !== lastInterimSent){
+        lastInterimSent = interimText;
+        clearTimeout(interimTranslateTimer);
+        interimTranslateTimer = setTimeout(async () => {
+          const snapshot = interimText;
+          const translated = await translateText(snapshot, tgtLangSel.value);
+          if(liveTranslatedEl){
+            liveTranslatedEl.textContent = translated;
+            stage.scrollTop = stage.scrollHeight;
+          }
+        }, 400);
+      }
     }
 
+    // Saat kalimat selesai (final): kunci baris ini, terjemah versi final, siap baris baru
     if(finalText){
-      originalEl.textContent = finalText;
-      clearTimeout(translateTimer);
-      translateTimer = setTimeout(async () => {
-        translatedEl.textContent = '…';
-        const translated = await translateText(finalText, tgtLangSel.value);
-        translatedEl.textContent = translated;
-      }, 150);
+      if(!liveLineEl) startLiveLine();
+      liveOriginalEl.textContent = finalText;
+      clearTimeout(interimTranslateTimer);
+
+      const lineToFinalize = liveLineEl;
+      const transEl = liveTranslatedEl;
+      finalizeLiveLine();
+      lastInterimSent = '';
+
+      translateText(finalText, tgtLangSel.value).then(translated => {
+        transEl.textContent = translated;
+        stage.scrollTop = stage.scrollHeight;
+      });
     }
   };
+
 
   recognition.start();
 }
@@ -356,6 +417,7 @@ function stopRecognition(){
   if(recognition){
     recognition.stop();
   }
+  finalizeLiveLine();
 }
 
 toggleBtn.addEventListener('click', () => {
@@ -404,8 +466,6 @@ pipBtn.addEventListener('click', async () => {
     return;
   }
 
-  ensureStageElements();
-
   pipWindow = await window.documentPictureInPicture.requestWindow({
     width: 520,
     height: 160,
@@ -433,10 +493,15 @@ pipBtn.addEventListener('click', async () => {
   pipWindow.document.body.appendChild(pipOriginal);
   pipWindow.document.body.appendChild(pipTranslated);
 
-  // Sinkronkan isi subtitle utama ke jendela mengambang
+  // Sinkronkan baris terakhir (paling baru) ke jendela mengambang
   const observer = new MutationObserver(() => {
-    pipOriginal.textContent = originalEl ? originalEl.textContent : '';
-    pipTranslated.textContent = translatedEl ? translatedEl.textContent : '';
+    const lastLine = stage.querySelector('.line:last-child');
+    if(lastLine){
+      const o = lastLine.querySelector('.original');
+      const t = lastLine.querySelector('.translated');
+      pipOriginal.textContent = o ? o.textContent : '';
+      pipTranslated.textContent = t ? t.textContent : '';
+    }
   });
   observer.observe(stage, { childList: true, subtree: true, characterData: true });
 

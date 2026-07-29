@@ -269,10 +269,12 @@ async function translateText(text, targetLang){
   if(!text.trim()) return '';
   try{
     const src = srcLangSel.value.split('-')[0];
-    const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${src}|${targetLang}`;
+    const tgt = targetLang.split('-')[0];
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${src}&tl=${tgt}&dt=t&q=${encodeURIComponent(text)}`;
     const res = await fetch(url);
     const data = await res.json();
-    return data?.responseData?.translatedText || '(gagal menerjemahkan)';
+    // Gabungkan semua potongan hasil terjemahan
+    return data[0].map(chunk => chunk[0]).join('');
   }catch(e){
     return '(terjemahan gagal — periksa koneksi)';
   }
@@ -281,6 +283,13 @@ async function translateText(text, targetLang){
 // Membuat baris baru yang sedang "live" (masih diucapkan)
 function startLiveLine(){
   if(placeholder.parentNode) placeholder.remove();
+
+  // Reset otomatis kalau baris sudah kepenuhan, supaya tidak lag/berat
+  const MAKS_BARIS = 25;
+  if(stage.children.length >= MAKS_BARIS){
+    resetStage();
+  }
+
   const line = document.createElement('div');
   line.className = 'line live';
   const orig = document.createElement('div');
@@ -296,11 +305,10 @@ function startLiveLine(){
   liveLineEl = line;
   liveOriginalEl = orig;
   liveTranslatedEl = trans;
+}
 
-  // Batasi jumlah baris supaya tidak menumpuk berlebihan
-  while(stage.children.length > 40){
-    stage.removeChild(stage.firstChild);
-  }
+function resetStage(){
+  stage.innerHTML = '';
 }
 
 // Mengunci baris live jadi baris permanen (selesai diucapkan)
@@ -369,37 +377,21 @@ function startRecognition(){
       }
     }
 
-    // Selagi masih bicara (interim): update baris live + terjemah sambil jalan
+    // Selagi masih bicara (interim): tampilkan teks asli real-time, TANPA menerjemahkan dulu
+    // (menerjemahkan potongan kalimat yang belum selesai menghasilkan terjemahan yang kacau/berubah-ubah)
     if(interimText){
       if(!liveLineEl) startLiveLine();
       liveOriginalEl.textContent = interimText;
       stage.scrollTop = stage.scrollHeight;
-
-      // Terjemah interim, dibatasi (debounce) supaya tidak spam API tiap huruf
-      if(interimText !== lastInterimSent){
-        lastInterimSent = interimText;
-        clearTimeout(interimTranslateTimer);
-        interimTranslateTimer = setTimeout(async () => {
-          const snapshot = interimText;
-          const translated = await translateText(snapshot, tgtLangSel.value);
-          if(liveTranslatedEl){
-            liveTranslatedEl.textContent = translated;
-            stage.scrollTop = stage.scrollHeight;
-          }
-        }, 400);
-      }
     }
 
-    // Saat kalimat selesai (final): kunci baris ini, terjemah versi final, siap baris baru
+    // Saat kalimat selesai (final): kunci baris ini, terjemah versi lengkap & final, siap baris baru
     if(finalText){
       if(!liveLineEl) startLiveLine();
       liveOriginalEl.textContent = finalText;
-      clearTimeout(interimTranslateTimer);
 
-      const lineToFinalize = liveLineEl;
       const transEl = liveTranslatedEl;
       finalizeLiveLine();
-      lastInterimSent = '';
 
       translateText(finalText, tgtLangSel.value).then(translated => {
         transEl.textContent = translated;

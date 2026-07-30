@@ -3,539 +3,500 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Subtitle Langsung</title>
+<title>Subtitle Live — Translate Real-Time</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg: #0b0d10;
-    --panel: #14171b;
-    --line: #262b31;
-    --ink: #eef1f4;
-    --dim: #8b939c;
-    --accent: #3ddc97;
-    --accent-dim: #1f6e4f;
-    --warn: #e0a13a;
+    --bg:#0B0D10;
+    --panel:#14171C;
+    --panel-2:#1B1F26;
+    --border:#262B33;
+    --text:#F2F1EC;
+    --text-dim:#9AA0AC;
+    --rec:#E63946;
+    --live:#2FE6A0;
+    --amber:#FFC145;
+    --mono: 'IBM Plex Mono', monospace;
+    --disp: 'Space Grotesk', sans-serif;
   }
   *{box-sizing:border-box;}
-  html,body{margin:0;padding:0;}
   body{
-    background:var(--bg);
-    color:var(--ink);
-    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:var(--disp);
     min-height:100vh;
-    display:flex;
-    flex-direction:column;
-    align-items:center;
-    padding:20px 16px 40px;
   }
-  .wrap{width:100%; max-width:560px;}
+  .wrap{max-width:980px; margin:0 auto; padding:28px 20px 60px;}
+  header{display:flex; align-items:baseline; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:22px; border-bottom:1px solid var(--border); padding-bottom:16px;}
+  .brand{display:flex; align-items:center; gap:10px;}
+  .brand .dot{width:10px;height:10px;border-radius:50%;background:var(--rec); box-shadow:0 0 0 3px rgba(230,57,70,.15);}
+  h1{font-size:19px; margin:0; letter-spacing:.2px;}
+  .sub{font-family:var(--mono); font-size:12px; color:var(--text-dim); margin-top:2px;}
+  .status{font-family:var(--mono); font-size:11px; color:var(--text-dim); text-align:right;}
+  .status b{color:var(--live);}
 
-  header{
-    display:flex;
-    align-items:baseline;
-    justify-content:space-between;
-    margin-bottom:18px;
-  }
-  .brand{
-    font-family: Georgia, 'Times New Roman', serif;
-    font-size:22px;
-    letter-spacing:0.3px;
-  }
-  .brand span{color:var(--accent);}
-  .status-dot{
-    width:9px;height:9px;border-radius:50%;
-    background:var(--dim);
-    display:inline-block;
-    margin-right:6px;
-    transition: background .2s;
-  }
-  .status-dot.live{background:var(--accent); box-shadow:0 0 8px var(--accent);}
-  .status-row{
-    font-size:12px; color:var(--dim);
-    display:flex; align-items:center;
-  }
+  .grid{display:grid; grid-template-columns: 1.1fr .9fr; gap:16px;}
+  @media (max-width:760px){ .grid{grid-template-columns:1fr;} }
 
-  .controls{
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:14px;
-    padding:16px;
-    margin-bottom:16px;
-  }
-  .row{
-    display:flex;
-    gap:10px;
-    margin-bottom:12px;
-  }
-  .row:last-child{margin-bottom:0;}
-  .field{flex:1; min-width:0;}
-  .field label{
-    display:block;
-    font-size:11px;
-    text-transform:uppercase;
-    letter-spacing:0.6px;
-    color:var(--dim);
-    margin-bottom:6px;
-  }
+  .panel{background:var(--panel); border:1px solid var(--border); border-radius:10px; padding:16px;}
+  .panel h2{font-size:11px; text-transform:uppercase; letter-spacing:.12em; color:var(--text-dim); margin:0 0 12px;}
+
+  label{display:block; font-family:var(--mono); font-size:11px; color:var(--text-dim); margin-bottom:5px;}
+  select, input[type=range]{width:100%;}
   select{
-    width:100%;
-    background:#1b1f24;
-    border:1px solid var(--line);
-    color:var(--ink);
-    padding:10px 10px;
-    border-radius:8px;
-    font-size:14px;
-    appearance:none;
+    background:var(--panel-2); color:var(--text); border:1px solid var(--border);
+    border-radius:6px; padding:9px 10px; font-family:var(--mono); font-size:13px;
   }
-  .swap-btn{
-    align-self:flex-end;
-    background:#1b1f24;
-    border:1px solid var(--line);
-    color:var(--dim);
-    width:38px; height:38px;
-    border-radius:8px;
-    cursor:pointer;
-    font-size:16px;
-    flex:none;
-  }
-  .swap-btn:hover{color:var(--accent); border-color:var(--accent-dim);}
+  .row{display:flex; gap:10px;}
+  .row > div{flex:1;}
+  .field{margin-bottom:14px;}
 
-  .big-btn{
-    width:100%;
-    padding:14px;
-    border-radius:10px;
-    border:none;
-    font-size:15px;
-    font-weight:600;
-    cursor:pointer;
-    background:var(--accent);
-    color:#06110c;
-    transition: filter .15s;
+  .chips{display:flex; flex-wrap:wrap; gap:6px; margin-top:6px;}
+  .chip{
+    font-family:var(--mono); font-size:11px; padding:5px 9px; border-radius:999px;
+    background:var(--panel-2); border:1px solid var(--border); color:var(--text-dim); cursor:pointer;
   }
-  .big-btn:hover{filter:brightness(1.08);}
-  .big-btn.stop{background:#e0546a; color:#1a0508;}
-  .big-btn:disabled{background:#2a2e33; color:var(--dim); cursor:not-allowed;}
-  .big-btn.pip{
-    background:#1b1f24;
-    color:var(--accent);
-    border:1px solid var(--accent-dim);
-  }
-  .big-btn.pip:hover{background:#20252b;}
-  .big-btn.pip.active{
-    background:var(--accent-dim);
-    color:var(--ink);
-  }
+  .chip:hover{color:var(--text); border-color:#3a4048;}
+  .chip.active{background:rgba(47,230,160,.12); border-color:var(--live); color:var(--live);}
 
+  .btnrow{display:flex; gap:10px; margin-top:16px; flex-wrap:wrap;}
+  button{
+    font-family:var(--mono); font-size:12.5px; font-weight:500; letter-spacing:.02em;
+    border-radius:8px; padding:11px 16px; cursor:pointer; border:1px solid var(--border);
+    background:var(--panel-2); color:var(--text);
+  }
+  button:hover{border-color:#3a4048;}
+  #toggleBtn{background:var(--rec); border-color:var(--rec); color:#fff; flex:1; font-weight:600;}
+  #toggleBtn.on{background:#161a1e; color:var(--live); border-color:var(--live);}
+  #toggleBtn.on::before{content:"● "; }
+  #popupBtn{background:var(--panel-2);}
+  .ghost{background:transparent;}
+
+  .toggles{display:flex; gap:14px; align-items:center; margin-top:12px; flex-wrap:wrap;}
+  .toggle{display:flex; align-items:center; gap:6px; font-family:var(--mono); font-size:11.5px; color:var(--text-dim);}
+  .toggle input{accent-color:var(--live);}
+
+  /* live caption preview */
   .stage{
-    background:var(--panel);
-    border:1px solid var(--line);
-    border-radius:14px;
-    height:340px;
-    padding:16px 20px;
-    display:flex;
-    flex-direction:column;
-    gap:2px;
-    overflow-y:auto;
-    scroll-behavior:smooth;
+    background:#000; border:1px solid var(--border); border-radius:10px; padding:26px 22px;
+    min-height:150px; display:flex; flex-direction:column; justify-content:flex-end; gap:8px;
   }
-  .line{
-    padding:8px 0;
-    border-bottom:1px solid rgba(255,255,255,0.04);
-  }
-  .line:last-child{border-bottom:none;}
-  .line .original{
-    color:var(--dim);
-    font-size:13px;
-    line-height:1.4;
-    margin-bottom:2px;
-  }
-  .line .translated{
-    color:var(--ink);
-    font-size:19px;
-    line-height:1.35;
-    font-weight:600;
-  }
-  .line.live .translated{
-    color:var(--accent);
-  }
-  .line.live .translated::after{
-    content:'▍';
-    display:inline-block;
-    margin-left:4px;
-    animation:blink 1s step-start infinite;
-  }
-  @keyframes blink{ 50%{opacity:0;} }
-  .placeholder{
-    color:var(--dim);
-    font-size:14px;
-    text-align:center;
-    margin:auto;
-  }
+  .stage .orig{font-family:var(--mono); font-size:13px; color:var(--text-dim); min-height:18px;}
+  .stage .trans{font-size:24px; line-height:1.35; font-weight:600; color:var(--text); min-height:32px;}
+  .stage .trans.interim{color:var(--text-dim); font-weight:500;}
+  .stage .placeholder{color:#41474f; font-family:var(--mono); font-size:13px;}
 
-  .note{
-    margin-top:14px;
-    font-size:12px;
-    color:var(--dim);
-    line-height:1.6;
-  }
-  .note b{color:var(--warn); font-weight:600;}
+  .style-controls{display:grid; grid-template-columns:1fr 1fr; gap:12px 16px; margin-top:6px;}
+  .style-controls .field label span{float:right; color:var(--amber);}
 
-  @media (max-width:400px){
-    .line .translated{font-size:17px;}
+  .history{
+    margin-top:16px; max-height:260px; overflow-y:auto; border:1px solid var(--border);
+    border-radius:10px; background:var(--panel);
   }
+  .history-item{padding:10px 14px; border-bottom:1px solid var(--border);}
+  .history-item:last-child{border-bottom:none;}
+  .history-item .t{font-family:var(--mono); font-size:10px; color:#5b616a;}
+  .history-item .o{font-family:var(--mono); font-size:12px; color:var(--text-dim); margin-top:2px;}
+  .history-item .tr{font-size:14px; margin-top:2px;}
+  .history-empty{padding:20px; text-align:center; font-family:var(--mono); font-size:12px; color:#41474f;}
+
+  .footer-note{margin-top:22px; font-family:var(--mono); font-size:11.5px; color:var(--text-dim); line-height:1.7; border-top:1px solid var(--border); padding-top:16px;}
+  .footer-note b{color:var(--text);}
+  .footer-note code{background:var(--panel-2); padding:1px 5px; border-radius:4px; color:var(--amber);}
 </style>
 </head>
 <body>
 <div class="wrap">
 
   <header>
-    <div class="brand">subtitle<span>.</span>langsung</div>
-    <div class="status-row"><span class="status-dot" id="statusDot"></span><span id="statusText">Siap</span></div>
+    <div class="brand">
+      <div class="dot" id="recDot"></div>
+      <div>
+        <h1>Subtitle Live</h1>
+        <div class="sub">translate real-time · mandarin → indonesia</div>
+      </div>
+    </div>
+    <div class="status" id="statusText">Siap · mic belum aktif</div>
   </header>
 
-  <div class="controls">
-    <div class="row">
-      <div class="field">
-        <label for="srcLang">Bahasa sumber (audio)</label>
-        <select id="srcLang">
-          <option value="zh-CN">Mandarin (China)</option>
-          <option value="zh-TW">Mandarin (Taiwan)</option>
-          <option value="zh-HK">Kanton (Hong Kong)</option>
-          <option value="zh-SG">Mandarin (Singapura)</option>
-          <option value="en-US">Inggris</option>
-          <option value="ja-JP">Jepang</option>
-          <option value="ko-KR">Korea</option>
-          <option value="th-TH">Thailand</option>
-          <option value="vi-VN">Vietnam</option>
-          <option value="ar-SA">Arab</option>
-          <option value="id-ID">Indonesia</option>
-        </select>
+  <div class="grid">
+    <!-- LEFT: live stage + history -->
+    <div>
+      <div class="panel">
+        <h2>Tampilan Subtitle</h2>
+        <div class="stage" id="stage">
+          <div class="orig" id="origLine"></div>
+          <div class="trans placeholder" id="transLine">Tekan "Mulai Dengar" untuk memulai…</div>
+        </div>
+        <div class="btnrow">
+          <button id="toggleBtn">Mulai Dengar</button>
+          <button id="popupBtn">↗ Buka Jendela Mengambang</button>
+        </div>
+        <div class="toggles">
+          <label class="toggle"><input type="checkbox" id="showOrig" checked> Tampilkan teks asli</label>
+          <label class="toggle"><input type="checkbox" id="autoScroll" checked> Auto-scroll riwayat</label>
+        </div>
       </div>
-      <button class="swap-btn" id="swapBtn" title="Tukar bahasa">⇄</button>
-      <div class="field">
-        <label for="tgtLang">Terjemahkan ke</label>
-        <select id="tgtLang">
-          <option value="id">Indonesia</option>
-          <option value="en">Inggris</option>
-          <option value="zh-CN">Mandarin</option>
-          <option value="ja">Jepang</option>
-          <option value="ko">Korea</option>
-        </select>
+
+      <div class="panel" style="margin-top:16px;">
+        <h2>Riwayat Transkrip</h2>
+        <div class="history" id="history">
+          <div class="history-empty">Belum ada transkrip.</div>
+        </div>
+        <div class="btnrow">
+          <button class="ghost" id="copyBtn">Salin Semua</button>
+          <button class="ghost" id="downloadBtn">Unduh .txt</button>
+          <button class="ghost" id="clearBtn">Bersihkan</button>
+        </div>
       </div>
     </div>
-    <div class="row">
-      <button class="big-btn" id="toggleBtn">Mulai Dengarkan</button>
+
+    <!-- RIGHT: settings -->
+    <div>
+      <div class="panel">
+        <h2>Bahasa</h2>
+        <div class="field">
+          <label>Bahasa Sumber (yang didengar)</label>
+          <select id="srcLang"></select>
+          <div class="chips" id="srcChips"></div>
+        </div>
+        <div class="field">
+          <label>Bahasa Terjemahan</label>
+          <select id="tgtLang"></select>
+        </div>
+        <div class="field">
+          <label>Sumber Audio</label>
+          <select id="micSelect"><option>Memuat daftar mic…</option></select>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:16px;">
+        <h2>Gaya Jendela Mengambang</h2>
+        <div class="style-controls">
+          <div class="field">
+            <label>Ukuran Font <span id="fsVal">28px</span></label>
+            <input type="range" id="fontSize" min="16" max="52" value="28">
+          </div>
+          <div class="field">
+            <label>Transparansi Latar <span id="opVal">70%</span></label>
+            <input type="range" id="bgOpacity" min="0" max="100" value="70">
+          </div>
+        </div>
+        <div class="field" style="margin-top:2px;">
+          <label>Posisi Teks</label>
+          <select id="posSelect">
+            <option value="bottom">Bawah</option>
+            <option value="top">Atas</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="footer-note">
+        <b>Setup singkat:</b><br>
+        1) Set <b>CABLE Output</b> (VB-Audio) sebagai mic default di Windows, atau izinkan akses mic browser lalu pilih perangkat di atas.<br>
+        2) Buka live Douyin di aplikasi Windows-nya, lalu klik <b>Mulai Dengar</b> di sini.<br>
+        3) Klik <b>Buka Jendela Mengambang</b> — jendela subtitle terpisah bisa ditaruh di atas jendela Douyin.<br>
+        4) Browser tidak bisa memaksa "always on top" sendiri. Untuk itu di Windows pakai <b>PowerToys → Always on Top</b> (<code>Win+Ctrl+T</code>) setelah jendela dibuka.<br>
+        5) Paling stabil di <b>Chrome</b> atau <b>Edge</b> (Web Speech API). Firefox belum didukung penuh.
+      </div>
     </div>
-    <div class="row">
-      <button class="big-btn pip" id="pipBtn">🗗 Jadikan Subtitle Mengambang</button>
-    </div>
   </div>
-
-  <div class="stage" id="stage">
-    <div class="placeholder" id="placeholder">Subtitle akan muncul di sini saat audio terdeteksi</div>
-  </div>
-
-  <div class="note">
-    Butuh izin mikrofon dan koneksi internet. Paling akurat memakai <b>Chrome di laptop/PC</b> — arahkan mikrofon ke speaker, atau pakai headphone dengan mic yang dekat ke sumber suara. Di sebagian browser mobile, pengenalan suara mungkin tidak didukung.
-  </div>
-
 </div>
 
 <script>
-const srcLangSel = document.getElementById('srcLang');
-const tgtLangSel = document.getElementById('tgtLang');
-const swapBtn = document.getElementById('swapBtn');
-const toggleBtn = document.getElementById('toggleBtn');
-const stage = document.getElementById('stage');
-const placeholder = document.getElementById('placeholder');
-const statusDot = document.getElementById('statusDot');
-const statusText = document.getElementById('statusText');
+// ---------- language config ----------
+const SOURCE_LANGS = [
+  {code:'zh-CN', label:'Mandarin (China)', tl:'zh-CN', suggested:true},
+  {code:'zh-TW', label:'Mandarin (Taiwan)', tl:'zh-TW', suggested:true},
+  {code:'yue-Hant-HK', label:'Kanton (Cantonese)', tl:'zh-TW', suggested:true},
+  {code:'en-US', label:'Inggris', tl:'en', suggested:true},
+  {code:'ja-JP', label:'Jepang', tl:'ja', suggested:true},
+  {code:'ko-KR', label:'Korea', tl:'ko', suggested:true},
+  {code:'th-TH', label:'Thailand', tl:'th', suggested:false},
+  {code:'vi-VN', label:'Vietnam', tl:'vi', suggested:false},
+  {code:'id-ID', label:'Indonesia', tl:'id', suggested:false},
+];
+const TARGET_LANGS = [
+  {code:'id', label:'Indonesia'},
+  {code:'en', label:'Inggris'},
+  {code:'zh-CN', label:'Mandarin (Simplified)'},
+  {code:'ja', label:'Jepang'},
+  {code:'ko', label:'Korea'},
+];
 
-let recognition = null;
-let listening = false;
-let liveLineEl = null;      // baris yang sedang berjalan (interim)
-let liveOriginalEl = null;
-let liveTranslatedEl = null;
-let interimTranslateTimer = null;
-let lastInterimSent = '';
+const srcSel = document.getElementById('srcLang');
+const tgtSel = document.getElementById('tgtLang');
+const srcChips = document.getElementById('srcChips');
 
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+SOURCE_LANGS.forEach(l=>{
+  const o=document.createElement('option'); o.value=l.code; o.textContent=l.label; srcSel.appendChild(o);
+});
+srcSel.value='zh-CN';
 
-function setStatus(live, text){
-  statusDot.classList.toggle('live', live);
-  statusText.textContent = text;
+TARGET_LANGS.forEach(l=>{
+  const o=document.createElement('option'); o.value=l.code; o.textContent=l.label; tgtSel.appendChild(o);
+});
+tgtSel.value='id';
+
+function renderChips(){
+  srcChips.innerHTML='';
+  SOURCE_LANGS.filter(l=>l.suggested).forEach(l=>{
+    const c=document.createElement('div');
+    c.className='chip'+(l.code===srcSel.value?' active':'');
+    c.textContent=l.label;
+    c.onclick=()=>{ srcSel.value=l.code; renderChips(); restartIfRunning(); };
+    srcChips.appendChild(c);
+  });
 }
+renderChips();
+srcSel.onchange=()=>{ renderChips(); restartIfRunning(); };
+tgtSel.onchange=()=>{ restartIfRunning(); };
 
-async function translateWithGoogle(text, src, tgt, signal){
-  const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${src}&tl=${tgt}&dt=t&q=${encodeURIComponent(text)}`;
-  const res = await fetch(url, { signal });
-  const data = await res.json();
-  return data[0].map(chunk => chunk[0]).join('');
+// ---------- mic device list ----------
+const micSelect = document.getElementById('micSelect');
+async function populateMics(){
+  try{
+    await navigator.mediaDevices.getUserMedia({audio:true}).then(s=>s.getTracks().forEach(t=>t.stop()));
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const mics = devices.filter(d=>d.kind==='audioinput');
+    micSelect.innerHTML='';
+    mics.forEach(m=>{
+      const o=document.createElement('option');
+      o.value=m.deviceId; o.textContent=m.label || 'Mic ('+m.deviceId.slice(0,6)+')';
+      micSelect.appendChild(o);
+    });
+    if(mics.length===0){ micSelect.innerHTML='<option>Tidak ada mic terdeteksi</option>'; }
+  }catch(e){
+    micSelect.innerHTML='<option>Izin mic ditolak — klik Mulai Dengar untuk minta izin</option>';
+  }
 }
+populateMics();
 
-async function translateWithMyMemory(text, src, tgt, signal){
-  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${src}|${tgt}`;
-  const res = await fetch(url, { signal });
-  const data = await res.json();
-  return data?.responseData?.translatedText;
-}
+// ---------- BroadcastChannel to popup ----------
+const channel = new BroadcastChannel('subtitle_live_channel');
 
-async function translateText(text, targetLang){
+// ---------- translation ----------
+async function translateText(text, sl, tl){
   if(!text.trim()) return '';
-  const src = srcLangSel.value.split('-')[0];
-  const tgt = targetLang.split('-')[0];
-
-  // Coba Google Translate dulu (lebih cepat & akurat)
   try{
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
-    const result = await translateWithGoogle(text, src, tgt, controller.signal);
-    clearTimeout(timeoutId);
-    if(result) return result;
+    const url = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${sl}&tl=${tl}&dt=t&q=${encodeURIComponent(text)}`;
+    const res = await fetch(url);
+    if(!res.ok) throw new Error('primary failed');
+    const data = await res.json();
+    return data[0].map(x=>x[0]).join('');
   }catch(e){
-    // lanjut ke fallback
-  }
-
-  // Fallback ke MyMemory kalau Google gagal/timeout
-  try{
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000);
-    const result = await translateWithMyMemory(text, src, tgt, controller.signal);
-    clearTimeout(timeoutId);
-    if(result) return result;
-  }catch(e){
-    // lanjut ke pesan error
-  }
-
-  return '(terjemahan gagal — periksa koneksi)';
-}
-
-// Membuat baris baru yang sedang "live" (masih diucapkan)
-function startLiveLine(){
-  if(placeholder.parentNode) placeholder.remove();
-
-  // Reset otomatis kalau baris sudah kepenuhan, supaya tidak lag/berat
-  const MAKS_BARIS = 25;
-  if(stage.children.length >= MAKS_BARIS){
-    resetStage();
-  }
-
-  const line = document.createElement('div');
-  line.className = 'line live';
-  const orig = document.createElement('div');
-  orig.className = 'original';
-  const trans = document.createElement('div');
-  trans.className = 'translated';
-  trans.textContent = '…';
-  line.appendChild(orig);
-  line.appendChild(trans);
-  stage.appendChild(line);
-  stage.scrollTop = stage.scrollHeight;
-
-  liveLineEl = line;
-  liveOriginalEl = orig;
-  liveTranslatedEl = trans;
-}
-
-function resetStage(){
-  stage.innerHTML = '';
-}
-
-// Mengunci baris live jadi baris permanen (selesai diucapkan)
-function finalizeLiveLine(){
-  if(liveLineEl){
-    liveLineEl.classList.remove('live');
-  }
-  liveLineEl = null;
-  liveOriginalEl = null;
-  liveTranslatedEl = null;
-}
-
-function startRecognition(){
-  if(!SpeechRecognition){
-    setStatus(false, 'Tidak didukung di browser ini');
-    alert('Browser ini tidak mendukung Web Speech API. Coba buka di Chrome versi desktop.');
-    return;
-  }
-
-  recognition = new SpeechRecognition();
-  recognition.lang = srcLangSel.value;
-  recognition.continuous = true;
-  recognition.interimResults = true;
-
-  recognition.onstart = () => {
-    listening = true;
-    setStatus(true, 'Mendengarkan...');
-    toggleBtn.textContent = 'Berhenti';
-    toggleBtn.classList.add('stop');
-  };
-
-  recognition.onerror = (e) => {
-    if(e.error === 'no-speech' || e.error === 'aborted'){
-      setStatus(true, 'Menunggu suara...');
-    }else if(e.error === 'not-allowed'){
-      listening = false;
-      setStatus(false, 'Izin mikrofon ditolak');
-    }else{
-      setStatus(true, 'Menyambung ulang (' + e.error + ')');
+    try{
+      const slShort = sl.split('-')[0];
+      const url2 = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=${slShort}|${tl.split('-')[0]}`;
+      const res2 = await fetch(url2);
+      const data2 = await res2.json();
+      return data2.responseData ? data2.responseData.translatedText : '';
+    }catch(e2){
+      return '(gagal menerjemahkan)';
     }
-  };
+  }
+}
 
-  recognition.onend = () => {
-    if(listening){
-      setTimeout(() => {
-        if(listening){
-          try{ recognition.start(); }catch(e){}
-        }
-      }, 300);
-    }else{
-      setStatus(false, 'Berhenti');
-      toggleBtn.textContent = 'Mulai Dengarkan';
-      toggleBtn.classList.remove('stop');
-    }
-  };
+// ---------- speech recognition ----------
+const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+let running = false;
+let shouldRestart = false;
 
-  recognition.onresult = (event) => {
-    let finalText = '';
-    let interimText = '';
-    for(let i = event.resultIndex; i < event.results.length; i++){
-      const transcript = event.results[i][0].transcript;
-      if(event.results[i].isFinal){
-        finalText += transcript;
-      }else{
-        interimText += transcript;
+const toggleBtn = document.getElementById('toggleBtn');
+const statusText = document.getElementById('statusText');
+const recDot = document.getElementById('recDot');
+const origLine = document.getElementById('origLine');
+const transLine = document.getElementById('transLine');
+const historyEl = document.getElementById('history');
+const showOrig = document.getElementById('showOrig');
+const autoScroll = document.getElementById('autoScroll');
+
+let historyData = [];
+
+function setStatus(text, live){
+  statusText.innerHTML = live ? `<b>${text}</b>` : text;
+  recDot.style.background = live ? 'var(--live)' : 'var(--rec)';
+  recDot.style.boxShadow = live ? '0 0 0 3px rgba(47,230,160,.15)' : '0 0 0 3px rgba(230,57,70,.15)';
+}
+
+function addHistory(orig, trans){
+  historyData.push({t:new Date(), orig, trans});
+  const empty = historyEl.querySelector('.history-empty');
+  if(empty) empty.remove();
+  const item = document.createElement('div');
+  item.className='history-item';
+  const time = historyData[historyData.length-1].t.toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit',second:'2-digit'});
+  item.innerHTML = `<div class="t">${time}</div><div class="o">${orig}</div><div class="tr">${trans}</div>`;
+  historyEl.appendChild(item);
+  if(autoScroll.checked) historyEl.scrollTop = historyEl.scrollHeight;
+}
+
+function buildRecognition(){
+  const rec = new SpeechRecognition();
+  rec.continuous = true;
+  rec.interimResults = true;
+  rec.lang = srcSel.value;
+
+  rec.onresult = async (event)=>{
+    let interim = '';
+    for(let i=event.resultIndex; i<event.results.length; i++){
+      const res = event.results[i];
+      const text = res[0].transcript;
+      if(res.isFinal){
+        origLine.textContent = showOrig.checked ? text : '';
+        transLine.textContent = '…';
+        transLine.classList.remove('interim');
+        transLine.classList.remove('placeholder');
+        const srcObj = SOURCE_LANGS.find(l=>l.code===srcSel.value);
+        const tl = tgtSel.value;
+        const translated = await translateText(text, srcObj.tl, tl);
+        transLine.textContent = translated;
+        addHistory(text, translated);
+        channel.postMessage({type:'final', orig:text, trans:translated, showOrig:showOrig.checked});
+      } else {
+        interim += text;
       }
     }
-
-    // Selagi masih bicara (interim): tampilkan teks asli real-time, TANPA menerjemahkan dulu
-    // (menerjemahkan potongan kalimat yang belum selesai menghasilkan terjemahan yang kacau/berubah-ubah)
-    if(interimText){
-      if(!liveLineEl) startLiveLine();
-      liveOriginalEl.textContent = interimText;
-      stage.scrollTop = stage.scrollHeight;
-    }
-
-    // Saat kalimat selesai (final): kunci baris ini, terjemah versi lengkap & final, siap baris baru
-    if(finalText){
-      if(!liveLineEl) startLiveLine();
-      liveOriginalEl.textContent = finalText;
-
-      const transEl = liveTranslatedEl;
-      finalizeLiveLine();
-
-      translateText(finalText, tgtLangSel.value).then(translated => {
-        transEl.textContent = translated;
-        stage.scrollTop = stage.scrollHeight;
-      });
+    if(interim){
+      origLine.textContent = showOrig.checked ? interim : '';
+      transLine.textContent = interim;
+      transLine.classList.add('interim');
+      transLine.classList.remove('placeholder');
+      channel.postMessage({type:'interim', orig:interim, showOrig:showOrig.checked});
     }
   };
 
+  rec.onerror = (e)=>{
+    if(e.error==='not-allowed' || e.error==='service-not-allowed'){
+      setStatus('Izin mic ditolak', false);
+      shouldRestart = false;
+      running = false;
+      toggleBtn.textContent='Mulai Dengar';
+      toggleBtn.classList.remove('on');
+    }
+    // for no-speech / network / aborted, onend will handle restart
+  };
 
+  rec.onend = ()=>{
+    if(shouldRestart){
+      setTimeout(()=>{ if(shouldRestart){ recognition = buildRecognition(); recognition.start(); } }, 300);
+    } else {
+      setStatus('Siap · mic belum aktif', false);
+    }
+  };
+
+  return rec;
+}
+
+function startListening(){
+  if(!SpeechRecognition){
+    alert('Browser ini tidak mendukung Web Speech API. Gunakan Chrome atau Edge terbaru.');
+    return;
+  }
+  shouldRestart = true;
+  running = true;
+  recognition = buildRecognition();
   recognition.start();
+  setStatus('Mendengarkan…', true);
+  toggleBtn.textContent='Berhenti';
+  toggleBtn.classList.add('on');
 }
 
-function stopRecognition(){
-  listening = false;
-  if(recognition){
-    recognition.stop();
-  }
-  finalizeLiveLine();
+function stopListening(){
+  shouldRestart = false;
+  running = false;
+  if(recognition) recognition.stop();
+  setStatus('Siap · mic belum aktif', false);
+  toggleBtn.textContent='Mulai Dengar';
+  toggleBtn.classList.remove('on');
 }
 
-toggleBtn.addEventListener('click', () => {
-  if(!listening){
-    startRecognition();
-  }else{
-    stopRecognition();
-  }
-});
+function restartIfRunning(){
+  if(running){ stopListening(); setTimeout(startListening, 200); }
+}
 
-swapBtn.addEventListener('click', () => {
-  const srcVal = srcLangSel.value;
-  const tgtVal = tgtLangSel.value;
-  // Hanya menukar jika kode bahasa cocok antara dua daftar
-  const srcBase = srcVal.split('-')[0];
-  const matchOption = Array.from(srcLangSel.options).find(o => o.value.split('-')[0] === tgtVal);
-  if(matchOption){
-    srcLangSel.value = matchOption.value;
-  }
-  const matchTgt = Array.from(tgtLangSel.options).find(o => o.value === srcBase);
-  if(matchTgt){
-    tgtLangSel.value = matchTgt.value;
-  }
-});
+toggleBtn.onclick = ()=>{ running ? stopListening() : startListening(); };
 
-srcLangSel.addEventListener('change', () => {
-  if(listening && recognition){
-    recognition.lang = srcLangSel.value;
-    stopRecognition();
-    setTimeout(startRecognition, 300);
-  }
-});
+// ---------- history actions ----------
+document.getElementById('copyBtn').onclick = ()=>{
+  const text = historyData.map(h=>`[${h.t.toLocaleTimeString('id-ID')}] ${h.orig}\n→ ${h.trans}`).join('\n\n');
+  navigator.clipboard.writeText(text || '(kosong)');
+};
+document.getElementById('downloadBtn').onclick = ()=>{
+  const text = historyData.map(h=>`[${h.t.toLocaleTimeString('id-ID')}] ${h.orig}\n→ ${h.trans}`).join('\n\n');
+  const blob = new Blob([text],{type:'text/plain'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'subtitle-live-transkrip.txt';
+  a.click();
+};
+document.getElementById('clearBtn').onclick = ()=>{
+  historyData = [];
+  historyEl.innerHTML = '<div class="history-empty">Belum ada transkrip.</div>';
+};
 
-// === Mode Mengambang (Picture-in-Picture) ===
-const pipBtn = document.getElementById('pipBtn');
-let pipWindow = null;
+// ---------- floating popup window ----------
+const fontSizeInput = document.getElementById('fontSize');
+const bgOpacityInput = document.getElementById('bgOpacity');
+const posSelect = document.getElementById('posSelect');
+const fsVal = document.getElementById('fsVal');
+const opVal = document.getElementById('opVal');
 
-pipBtn.addEventListener('click', async () => {
-  if(!('documentPictureInPicture' in window)){
-    alert('Fitur mengambang butuh Chrome versi terbaru (110+) di desktop. Update browser lalu coba lagi.');
-    return;
-  }
-
-  if(pipWindow){
-    pipWindow.close();
-    return;
-  }
-
-  pipWindow = await window.documentPictureInPicture.requestWindow({
-    width: 520,
-    height: 160,
+function sendStyle(){
+  channel.postMessage({
+    type:'style',
+    fontSize: fontSizeInput.value,
+    bgOpacity: bgOpacityInput.value,
+    position: posSelect.value
   });
+}
+fontSizeInput.oninput = ()=>{ fsVal.textContent = fontSizeInput.value+'px'; sendStyle(); };
+bgOpacityInput.oninput = ()=>{ opVal.textContent = bgOpacityInput.value+'%'; sendStyle(); };
+posSelect.onchange = sendStyle;
 
-  // Salin style dasar ke jendela PiP
-  const style = document.createElement('style');
-  style.textContent = `
-    body{
-      margin:0; background:rgba(6,8,10,0.88);
-      font-family:'Segoe UI', system-ui, sans-serif;
-      display:flex; flex-direction:column; justify-content:center;
-      height:100vh; padding:14px 18px; box-sizing:border-box;
+document.getElementById('popupBtn').onclick = ()=>{
+  const w = window.open('', 'subtitle_popup', 'width=900,height=220,left=200,top=200,resizable=yes,alwaysRaised=yes');
+  if(!w){ alert('Popup diblokir browser. Izinkan popup untuk situs ini.'); return; }
+  w.document.title = 'Subtitle Overlay';
+  w.document.body.style.margin='0';
+  w.document.head.innerHTML = `<style>
+    html,body{height:100%;background:transparent;}
+    body{margin:0; font-family:'Space Grotesk',sans-serif; display:flex; flex-direction:column; justify-content:flex-end; padding:18px 26px; box-sizing:border-box;}
+    body.pos-top{justify-content:flex-start;}
+    #bg{position:fixed; inset:0; background:#000; z-index:-1;}
+    #o{font-family:'IBM Plex Mono',monospace; color:#9AA0AC; font-size:13px; margin-bottom:4px;}
+    #t{color:#fff; font-weight:700; line-height:1.3; text-shadow:0 2px 6px rgba(0,0,0,.6);}
+    #t.interim{opacity:.6;}
+  </style>`;
+  w.document.body.innerHTML = `<div id="bg"></div><div id="o"></div><div id="t">Menunggu suara…</div>`;
+
+  const bg = w.document.getElementById('bg');
+  const oEl = w.document.getElementById('o');
+  const tEl = w.document.getElementById('t');
+
+  function applyStyle(fontSize, bgOpacity, position){
+    tEl.style.fontSize = fontSize+'px';
+    bg.style.opacity = (bgOpacity/100).toString();
+    w.document.body.classList.toggle('pos-top', position==='top');
+  }
+  applyStyle(fontSizeInput.value, bgOpacityInput.value, posSelect.value);
+
+  channel.onmessage = (ev)=>{
+    if(w.closed) return;
+    const msg = ev.data;
+    if(msg.type==='final'){
+      oEl.textContent = msg.showOrig ? msg.orig : '';
+      tEl.textContent = msg.trans;
+      tEl.classList.remove('interim');
+    } else if(msg.type==='interim'){
+      oEl.textContent = msg.showOrig ? msg.orig : '';
+      tEl.classList.add('interim');
+    } else if(msg.type==='style'){
+      applyStyle(msg.fontSize, msg.bgOpacity, msg.position);
     }
-    .pip-original{ color:#9aa2ab; font-size:13px; margin-bottom:6px; line-height:1.4; }
-    .pip-translated{ color:#f2f5f7; font-size:24px; font-weight:700; line-height:1.35; }
-  `;
-  pipWindow.document.head.appendChild(style);
-
-  const pipOriginal = document.createElement('div');
-  pipOriginal.className = 'pip-original';
-  const pipTranslated = document.createElement('div');
-  pipTranslated.className = 'pip-translated';
-  pipTranslated.textContent = 'Menunggu suara...';
-  pipWindow.document.body.appendChild(pipOriginal);
-  pipWindow.document.body.appendChild(pipTranslated);
-
-  // Sinkronkan baris terakhir (paling baru) ke jendela mengambang
-  const observer = new MutationObserver(() => {
-    const lastLine = stage.querySelector('.line:last-child');
-    if(lastLine){
-      const o = lastLine.querySelector('.original');
-      const t = lastLine.querySelector('.translated');
-      pipOriginal.textContent = o ? o.textContent : '';
-      pipTranslated.textContent = t ? t.textContent : '';
-    }
-  });
-  observer.observe(stage, { childList: true, subtree: true, characterData: true });
-
-  pipBtn.textContent = '🗗 Tutup Mode Mengambang';
-  pipBtn.classList.add('active');
-
-  pipWindow.addEventListener('pagehide', () => {
-    observer.disconnect();
-    pipWindow = null;
-    pipBtn.textContent = '🗗 Jadikan Subtitle Mengambang';
-    pipBtn.classList.remove('active');
-  });
-});
+  };
+};
 </script>
 </body>
 </html>
